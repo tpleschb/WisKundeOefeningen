@@ -18,6 +18,11 @@ input { width: 4.5rem; text-align: center; }
 button { margin: .3rem; background: #155c49; color: white; border: 0; cursor: pointer; }
 #exercise-menu button { display: block; width: min(100%, 16rem); margin: .55rem auto; }
 #back { background: white; color: #155c49; border: 1px solid currentColor; }
+#word-fields { margin: 0 auto; max-width: 22rem; padding: 0; border: 0; text-align: left; }
+#word-fields legend { margin-bottom: .35rem; font-weight: bold; }
+#word-options { display: grid; gap: .4rem; }
+#word-options label { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid #637974; border-radius: .6rem; cursor: pointer; }
+#word-options input { width: auto; margin: 0; accent-color: #155c49; }
 #math-question { font-size: 2rem; font-weight: bold; }
 button:disabled { opacity: .55; cursor: default; }
 #feedback { min-height: 3em; margin-bottom: 0; }
@@ -39,6 +44,7 @@ button:disabled { opacity: .55; cursor: default; }
   <section id="exercise-menu" aria-labelledby="menu-title">
     <h2 id="menu-title" tabindex="-1">Kies een oefening</h2>
     <button type="button" data-exercise="clock">Klok leren</button>
+    <button type="button" data-exercise="clock-words">Klok in woorden</button>
     <button type="button" data-exercise="multiply">Vermenigvuldigen</button>
     <button type="button" data-exercise="divide">Delen</button>
   </section>
@@ -46,13 +52,15 @@ button:disabled { opacity: .55; cursor: default; }
     <button type="button" id="back">← Terug naar de oefeningen</button>
     <h2 id="exercise-title" tabindex="-1"></h2>
     <div id="clock-details" hidden>
-      <label for="level">Oefenen met</label>
-      <select id="level">
-        <option value="60">Hele uren</option>
-        <option value="30">Hele en halve uren</option>
-        <option value="15">Uren, halve uren en kwartieren</option>
-      </select>
-      <p>Hoe laat is het? Kijk naar de wijzers en het dagdeel. Vul de tijd in met de 24-uursklok.</p>
+      <div id="clock-settings">
+        <label for="level">Oefenen met</label>
+        <select id="level">
+          <option value="60">Hele uren</option>
+          <option value="30">Hele en halve uren</option>
+          <option value="15">Uren, halve uren en kwartieren</option>
+        </select>
+        <p>Hoe laat is het? Kijk naar de wijzers en het dagdeel. Vul de tijd in met de 24-uursklok.</p>
+      </div>
       <svg viewBox="0 0 200 200" role="img" aria-label="Analoge klok">
         <circle cx="100" cy="100" r="95" fill="#fff5da" stroke="#19382e" stroke-width="4"/>
         <g id="numbers" text-anchor="middle" dominant-baseline="central" fill="#19382e" font-size="16"></g>
@@ -68,6 +76,10 @@ button:disabled { opacity: .55; cursor: default; }
         <span aria-hidden="true">:</span>
         <label>Min. <input id="minute" aria-label="Minuten" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="00"></label>
       </div>
+      <fieldset id="word-fields" hidden disabled>
+        <legend>Hoe zeg je deze tijd?</legend>
+        <div id="word-options"></div>
+      </fieldset>
       <div id="math-fields" hidden>
         <p id="math-question"></p>
         <label>Antwoord <input id="math-answer" inputmode="numeric" maxlength="3"
@@ -81,7 +93,7 @@ button:disabled { opacity: .55; cursor: default; }
       <ol>
         <li><strong>Korte wijzer.</strong> <span id="hour-help"></span></li>
         <li><strong>Lange wijzer.</strong> <span id="minute-help"></span></li>
-        <li><strong>Dagdeel.</strong> <span id="period-help"></span></li>
+        <li><strong id="period-help-label">Dagdeel.</strong> <span id="period-help"></span></li>
       </ol>
     </section>
   </section>
@@ -99,6 +111,8 @@ const mathAnswer = byId('math-answer');
 const clockDetails = byId('clock-details');
 const clockFields = byId('clock-fields');
 const mathFields = byId('math-fields');
+const wordFields = byId('word-fields');
+const wordOptions = byId('word-options');
 const menu = byId('exercise-menu');
 const practice = byId('practice');
 const exerciseTitle = byId('exercise-title');
@@ -113,6 +127,7 @@ const scoreKey = 'klok-leren-score';
 const score = { good: 0, wrong: 0, coins: 0 };
 const exerciseNames = {
   clock: 'Klok leren',
+  'clock-words': 'Klok in woorden',
   multiply: 'Vermenigvuldigen',
   divide: 'Delen',
 };
@@ -242,9 +257,11 @@ function animateCoin() {
 }
 
 function showClock() {
-  const step = Number(level.value);
-  const choices = Array.from({ length: 1440 / step }, (_, i) => i * step)
-    .filter((choice) => choice !== time);
+  const inWords = exercise === 'clock-words';
+  const step = inWords ? 15 : Number(level.value);
+  const cycle = inWords ? 720 : 1440;
+  const choices = Array.from({ length: cycle / step }, (_, i) => i * step)
+    .filter(choice => choice !== time % cycle && (!inWords || choice % 60 !== 0));
   time = choices[Math.floor(Math.random() * choices.length)];
   byId('dayPeriod').textContent = time < 720
   ? 'Voor 12 uur ’s middags'
@@ -253,6 +270,42 @@ function showClock() {
   byId('longHand').setAttribute('transform', 'rotate(' + (time % 60) * 6 + ' 100 100)');
   hour.value = '';
   minute.value = '';
+  if (inWords) showWordOptions();
+}
+
+const hourWords = ['twaalf', 'één', 'twee', 'drie', 'vier', 'vijf', 'zes',
+  'zeven', 'acht', 'negen', 'tien', 'elf'];
+const quarterPhrases = ['kwart over', 'half', 'kwart voor'];
+
+function clockInWords(quarter, spokenHour) {
+  return `${quarterPhrases[quarter]} ${hourWords[(spokenHour + 12) % 12]}`;
+}
+
+function showWordOptions() {
+  const quarter = time % 60 / 15 - 1;
+  const spokenHour = Math.floor(time / 60) + Number(quarter > 0);
+  const otherQuarters = [0, 1, 2].filter(choice => choice !== quarter);
+  const neighbor = Math.random() < .5 ? -1 : 1;
+  const options = [
+    clockInWords(quarter, spokenHour),
+    clockInWords(quarter, spokenHour + neighbor),
+    clockInWords(otherQuarters[0], spokenHour),
+    clockInWords(otherQuarters[1], spokenHour - neighbor),
+  ];
+
+  wordOptions.replaceChildren();
+  while (options.length) {
+    const index = Math.floor(Math.random() * options.length);
+    const [option] = options.splice(index, 1);
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'clock-word';
+    radio.required = true;
+    radio.value = option;
+    label.append(radio, option);
+    wordOptions.append(label);
+  }
 }
 
 function showMathProblem() {
@@ -276,19 +329,24 @@ function showQuestion() {
   check.disabled = false;
   feedback.textContent = '';
   clockHelp.hidden = true;
-  if (exercise === 'clock') showClock();
+  wordFields.disabled = exercise !== 'clock-words';
+  if (exercise === 'clock' || exercise === 'clock-words') showClock();
   else showMathProblem();
 }
 
 function openExercise(kind) {
   exercise = kind;
   const isClock = kind === 'clock';
-  clockDetails.hidden = clockFields.hidden = !isClock;
-  mathFields.hidden = isClock;
+  const inWords = kind === 'clock-words';
+  const hasClock = isClock || inWords;
+  clockDetails.hidden = !hasClock;
+  clockFields.hidden = byId('clock-settings').hidden = byId('dayPeriod').hidden = !isClock;
+  wordFields.hidden = !inWords;
+  mathFields.hidden = hasClock;
   hour.disabled = minute.disabled = !isClock;
-  mathAnswer.disabled = isClock;
+  mathAnswer.disabled = hasClock;
   exerciseTitle.textContent = exerciseNames[kind];
-  next.textContent = isClock ? 'Volgende klok' : 'Volgende som';
+  next.textContent = hasClock ? 'Volgende klok' : 'Volgende som';
   menu.hidden = true;
   practice.hidden = false;
   showQuestion();
@@ -329,6 +387,15 @@ function showClockHelp() {
   } else {
     periodHelp = `Het is vanaf 12 uur ’s middags. Tel 12 bij het uur op: ${clockHour} + 12 = ${hours}.`;
   }
+  const inWords = exercise === 'clock-words';
+  byId('period-help-label').textContent = inWords ? 'Zeg de tijd.' : 'Dagdeel.';
+  if (inWords) {
+    const saying = clockInWords(minutes / 15 - 1, minutes === 15 ? clockHour : nextClockHour);
+    const reference = minutes === 15
+      ? `Noem het uur waar de korte wijzer net voorbij is, dus ${clockHour}.`
+      : `Noem het uur waar de korte wijzer naartoe gaat, dus ${nextClockHour}.`;
+    periodHelp = `${reference} Je zegt: ‘${saying}’.`;
+  }
   byId('period-help').textContent = periodHelp;
   clockHelp.hidden = false;
   byId('clock-help-title').focus();
@@ -337,9 +404,20 @@ function showClockHelp() {
 byId('exercise').addEventListener('submit', (event) => {
   event.preventDefault();
   if (!exercise || check.disabled) return;
-  const answer = exercise === 'clock' ? readClockAnswer() : Number(mathAnswer.value);
-  if (answer === undefined) return;
-  const correct = answer === (exercise === 'clock' ? time : expectedMathAnswer);
+  let correct;
+  if (exercise === 'clock') {
+    const answer = readClockAnswer();
+    if (answer === undefined) return;
+    correct = answer === time;
+  } else if (exercise === 'clock-words') {
+    const selected = wordOptions.querySelector(':checked');
+    if (!selected) return;
+    const quarter = time % 60 / 15 - 1;
+    const spokenHour = Math.floor(time / 60) + Number(quarter > 0);
+    correct = selected.value === clockInWords(quarter, spokenHour);
+  } else {
+    correct = Number(mathAnswer.value) === expectedMathAnswer;
+  }
   if (correct) animateCoin();
   playAnswerSound(correct);
   score[correct ? 'good' : 'wrong']++;
@@ -350,16 +428,18 @@ byId('exercise').addEventListener('submit', (event) => {
     clockHelp.hidden = true;
     feedback.textContent = 'Goed gedaan!';
     check.disabled = true;
+    wordFields.disabled = true;
     next.focus({ preventScroll: true });
   } else {
     feedback.textContent = 'Probeer het nog eens.';
-    if (exercise === 'clock') showClockHelp();
+    if (exercise === 'clock' || exercise === 'clock-words') showClockHelp();
   }
 });
 
 next.addEventListener('click', () => {
   showQuestion();
-  (exercise === 'clock' ? hour : mathAnswer).focus();
+  if (exercise === 'clock-words') wordOptions.querySelector('input').focus();
+  else (exercise === 'clock' ? hour : mathAnswer).focus();
 });
 level.addEventListener('change', showQuestion);
 
