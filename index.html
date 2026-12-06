@@ -21,6 +21,10 @@ button { margin: .3rem; background: #155c49; color: white; border: 0; cursor: po
 #math-question { font-size: 2rem; font-weight: bold; }
 button:disabled { opacity: .55; cursor: default; }
 #feedback { min-height: 3em; margin-bottom: 0; }
+#clock-help { padding: .8rem 1rem; border-radius: .8rem; background: #e9f4ef; text-align: left; }
+#clock-help h3 { margin: 0 0 .5rem; }
+#clock-help ol { margin: 0; padding-inline-start: 1.4rem; }
+#clock-help li + li { margin-top: .5rem; }
 .flying-coin {
   position: fixed;
   z-index: 2;
@@ -72,6 +76,14 @@ button:disabled { opacity: .55; cursor: default; }
       <p><button id="check">Controleer</button><button type="button" id="next"></button></p>
     </form>
     <p id="feedback" role="status"></p>
+    <section id="clock-help" aria-labelledby="clock-help-title" hidden>
+      <h3 id="clock-help-title" tabindex="-1">Lees de klok stap voor stap</h3>
+      <ol>
+        <li><strong>Korte wijzer.</strong> <span id="hour-help"></span></li>
+        <li><strong>Lange wijzer.</strong> <span id="minute-help"></span></li>
+        <li><strong>Dagdeel.</strong> <span id="period-help"></span></li>
+      </ol>
+    </section>
   </section>
   <div aria-label="Score" role="group">
     <p id="score" role="status"></p>
@@ -93,6 +105,7 @@ const exerciseTitle = byId('exercise-title');
 const check = byId('check');
 const next = byId('next');
 const feedback = byId('feedback');
+const clockHelp = byId('clock-help');
 const wallet = byId('wallet');
 const coinsDisplay = byId('coins');
 const scoreDisplay = byId('score');
@@ -262,6 +275,7 @@ function showQuestion() {
   showWallet();
   check.disabled = false;
   feedback.textContent = '';
+  clockHelp.hidden = true;
   if (exercise === 'clock') showClock();
   else showMathProblem();
 }
@@ -291,12 +305,33 @@ function readClockAnswer() {
   return h * 60 + m;
 }
 
-function incorrectFeedback(answer) {
-  if (exercise !== 'clock') return 'Probeer het nog eens.';
-  if (answer % 720 === time % 720) {
-    return 'De wijzers kloppen! Kijk ook naar het dagdeel onder de klok.';
+function showClockHelp() {
+  const hours = Math.floor(time / 60);
+  const minutes = time % 60;
+  const clockHour = hours % 12 || 12;
+  const nextClockHour = clockHour % 12 + 1;
+  const minuteMark = minutes / 5 || 12;
+
+  byId('hour-help').textContent = minutes === 0
+    ? `De korte wijzer staat op de ${clockHour}. Dat is het uur op de wijzerplaat.`
+    : `De korte wijzer staat tussen de ${clockHour} en de ${nextClockHour}. Hij is de ${clockHour} voorbij, dus begin met ${clockHour}.`;
+  byId('minute-help').textContent = minutes === 0
+    ? 'De lange wijzer staat op de 12. Dat betekent 00 minuten.'
+    : `De lange wijzer staat op de ${minuteMark}. Tel vanaf de 12 met sprongen van vijf: ${minuteMark} × 5 = ${minutes} minuten.`;
+
+  let periodHelp;
+  if (hours === 0) {
+    periodHelp = 'Het is vóór 12 uur ’s middags. De 12 op de wijzerplaat hoort hier bij het uur 00.';
+  } else if (hours === 12) {
+    periodHelp = 'Het is vanaf 12 uur ’s middags. Bij de 12 op de wijzerplaat schrijf je dan 12 als uur.';
+  } else if (hours < 12) {
+    periodHelp = `Het is vóór 12 uur ’s middags. Gebruik ${clockHour} als uur.`;
+  } else {
+    periodHelp = `Het is vanaf 12 uur ’s middags. Tel 12 bij het uur op: ${clockHour} + 12 = ${hours}.`;
   }
-  return 'Probeer nog eens. De korte wijzer wijst het uur aan, de lange wijzer de minuten.';
+  byId('period-help').textContent = periodHelp;
+  clockHelp.hidden = false;
+  byId('clock-help-title').focus();
 }
 
 byId('exercise').addEventListener('submit', (event) => {
@@ -312,11 +347,13 @@ byId('exercise').addEventListener('submit', (event) => {
   saveScore();
 
   if (correct) {
+    clockHelp.hidden = true;
     feedback.textContent = 'Goed gedaan!';
     check.disabled = true;
     next.focus({ preventScroll: true });
   } else {
-    feedback.textContent = incorrectFeedback(answer);
+    feedback.textContent = 'Probeer het nog eens.';
+    if (exercise === 'clock') showClockHelp();
   }
 });
 
