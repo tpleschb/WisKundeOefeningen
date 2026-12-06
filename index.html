@@ -9,7 +9,7 @@ body { margin: 0; padding: 1rem; background: #e9f4ef; color: #19382e; font: 1.1r
 main { max-width: 32rem; margin: auto; padding: 1.5rem; border-radius: 1.5rem; background: white; text-align: center; }
 h1 { margin: 0 0 .6rem; }
 h2 { margin: 1rem 0 .6rem; font-size: 1.3rem; }
-.coins { display: inline-block; margin: 0; padding: .35rem .8rem; border-radius: 1rem; background: #fff5da; color: #614008; font-weight: bold; }
+.coins { position: sticky; top: .5rem; z-index: 1; width: fit-content; margin: 0 auto; padding: .35rem .8rem; border-radius: 1rem; background: #fff5da; color: #614008; font-weight: bold; }
 svg { display: block; width: min(100%, 17rem); margin: 1rem auto; }
 input, button, select { font: inherit; padding: .55rem; border-radius: .6rem; }
 input, select { border: 1px solid #637974; }
@@ -18,10 +18,17 @@ input { width: 4.5rem; text-align: center; }
 button { margin: .3rem; background: #155c49; color: white; border: 0; cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 #feedback { min-height: 3em; margin-bottom: 0; }
+.flying-coin {
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+  font-size: 3rem;
+  line-height: 1;
+}
 </style>
 <main>
   <h1 lang="de">Willkommen Sophia</h1>
-  <p class="coins" role="status"><span aria-hidden="true">🪙</span> <span id="coins">0 muntjes</span></p>
+  <p id="wallet" class="coins" role="status"><span aria-hidden="true">👛</span> Portemonnee: <span id="coins">0 muntjes</span></p>
   <h2>Klok leren</h2>
   <label for="level">Oefenen met</label>
   <select id="level">
@@ -58,12 +65,14 @@ const minute = byId('minute');
 const check = byId('check');
 const next = byId('next');
 const feedback = byId('feedback');
+const wallet = byId('wallet');
 const coinsDisplay = byId('coins');
 const scoreDisplay = byId('score');
 const scoreKey = 'klok-leren-score';
 const score = { good: 0, wrong: 0, coins: 0 };
 let time = -1;
 let audioContext;
+let coinAnimation;
 
 try {
   const savedScore = JSON.parse(localStorage.getItem(scoreKey));
@@ -75,13 +84,17 @@ try {
   // Oefenen blijft mogelijk als de browser de opgeslagen score niet kan lezen.
 }
 
-function showScore() {
+function showWallet() {
   coinsDisplay.textContent = score.coins === 1 ? '1 muntje' : `${score.coins} muntjes`;
+}
+
+function showScore() {
   scoreDisplay.textContent = `Goed: ${score.good} · Fout: ${score.wrong}`;
 }
 
 function saveScore() {
   showScore();
+  if (!coinAnimation) showWallet();
   try {
     localStorage.setItem(scoreKey, JSON.stringify(score));
   } catch {
@@ -90,12 +103,14 @@ function saveScore() {
 }
 
 byId('reset-score').addEventListener('click', () => {
+  cancelCoinAnimation();
   score.good = 0;
   score.wrong = 0;
   score.coins = 0;
   saveScore();
 });
 showScore();
+showWallet();
 
 for (let number = 1; number <= 12; number++) {
   const angle = number * Math.PI / 6;
@@ -136,7 +151,50 @@ async function playAnswerSound(correct) {
   }
 }
 
+function cancelCoinAnimation() {
+  coinAnimation?.cancel();
+  coinAnimation = undefined;
+}
+
+function animateCoin() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
+
+  const button = check.getBoundingClientRect();
+  const destination = wallet.getBoundingClientRect();
+  const startX = button.left + button.width / 2;
+  const startY = button.top - 28;
+  const dx = destination.left + destination.width / 2 - startX;
+  const dy = destination.top + destination.height / 2 - startY;
+
+  const coin = document.createElement('span');
+  coin.className = 'flying-coin';
+  coin.setAttribute('aria-hidden', 'true');
+  coin.textContent = '🪙';
+  coin.style.left = `${startX}px`;
+  coin.style.top = `${startY}px`;
+  document.body.append(coin);
+
+  const animation = coin.animate([
+    { transform: 'translate(-50%, -50%) perspective(140px) rotateY(0deg) scale(.8)' },
+    { offset: .55, transform: 'translate(-50%, -50%) perspective(140px) rotateY(720deg) scale(1.15)' },
+    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) perspective(140px) rotateY(720deg) scale(.25)` },
+  ], { duration: 850, easing: 'ease-in-out' });
+  coinAnimation = animation;
+
+  function cleanUp() {
+    coin.remove();
+    if (coinAnimation === animation) {
+      coinAnimation = undefined;
+      showWallet();
+    }
+  }
+
+  animation.finished.then(cleanUp, cleanUp);
+}
+
 function showClock() {
+  cancelCoinAnimation();
+  showWallet();
   const step = Number(level.value);
   const choices = Array.from({ length: 1440 / step }, (_, i) => i * step)
     .filter((choice) => choice !== time);
@@ -164,6 +222,7 @@ byId('exercise').addEventListener('submit', (event) => {
 
   const answer = h * 60 + m;
   const correct = answer === time;
+  if (correct) animateCoin();
   playAnswerSound(correct);
   score[correct ? 'good' : 'wrong']++;
   score.coins = Math.max(0, score.coins + (correct ? 1 : -1));
@@ -172,7 +231,7 @@ byId('exercise').addEventListener('submit', (event) => {
   if (correct) {
     feedback.textContent = 'Goed gedaan!';
     check.disabled = true;
-    next.focus();
+    next.focus({ preventScroll: true });
   } else if (answer % 720 === time % 720) {
     feedback.textContent = 'De wijzers kloppen! Kijk ook naar het dagdeel onder de klok.';
   } else {
