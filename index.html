@@ -2,7 +2,7 @@
 <html lang="nl">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Klok leren</title>
+<title>Oefenen met Sophia</title>
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; padding: 1rem; background: #e9f4ef; color: #19382e; font: 1.1rem system-ui, sans-serif; }
@@ -16,6 +16,9 @@ input, select { border: 1px solid #637974; }
 select { max-width: 100%; }
 input { width: 4.5rem; text-align: center; }
 button { margin: .3rem; background: #155c49; color: white; border: 0; cursor: pointer; }
+#exercise-menu button { display: block; width: min(100%, 16rem); margin: .55rem auto; }
+#back { background: white; color: #155c49; border: 1px solid currentColor; }
+#math-question { font-size: 2rem; font-weight: bold; }
 button:disabled { opacity: .55; cursor: default; }
 #feedback { min-height: 3em; margin-bottom: 0; }
 .flying-coin {
@@ -29,29 +32,47 @@ button:disabled { opacity: .55; cursor: default; }
 <main>
   <h1 lang="de">Willkommen Sophia</h1>
   <p id="wallet" class="coins" role="status"><span aria-hidden="true">👛</span> Portemonnee: <span id="coins">0 muntjes</span></p>
-  <h2>Klok leren</h2>
-  <label for="level">Oefenen met</label>
-  <select id="level">
-    <option value="60">Hele uren</option>
-    <option value="30">Hele en halve uren</option>
-    <option value="15">Uren, halve uren en kwartieren</option>
-  </select>
-<p>Hoe laat is het? Kijk naar de wijzers en het dagdeel. Vul de tijd in met de 24-uursklok.</p>
-  <svg viewBox="0 0 200 200" role="img" aria-label="Analoge klok">
-    <circle cx="100" cy="100" r="95" fill="#fff5da" stroke="#19382e" stroke-width="4"/>
-    <g id="numbers" text-anchor="middle" dominant-baseline="central" fill="#19382e" font-size="16"></g>
-    <line id="shortHand" x1="100" y1="100" x2="100" y2="59" stroke="#19382e" stroke-width="8" stroke-linecap="round"/>
-    <line id="longHand" x1="100" y1="100" x2="100" y2="38" stroke="#b53f1e" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="100" cy="100" r="5" fill="#19382e"/>
-  </svg>
- <p><strong id="dayPeriod"></strong></p>
-  <form id="exercise">
-    <label>Uur <input id="hour" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="08"></label>
-    <span aria-hidden="true">:</span>
-    <label>Min. <input id="minute" aria-label="Minuten" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="00"></label>
-    <p><button id="check">Controleer</button><button type="button" id="next">Volgende klok</button></p>
-  </form>
-  <p id="feedback" role="status"></p>
+  <section id="exercise-menu" aria-labelledby="menu-title">
+    <h2 id="menu-title" tabindex="-1">Kies een oefening</h2>
+    <button type="button" data-exercise="clock">Klok leren</button>
+    <button type="button" data-exercise="multiply">Vermenigvuldigen</button>
+    <button type="button" data-exercise="divide">Delen</button>
+  </section>
+  <section id="practice" aria-labelledby="exercise-title" hidden>
+    <button type="button" id="back">← Terug naar de oefeningen</button>
+    <h2 id="exercise-title" tabindex="-1"></h2>
+    <div id="clock-details" hidden>
+      <label for="level">Oefenen met</label>
+      <select id="level">
+        <option value="60">Hele uren</option>
+        <option value="30">Hele en halve uren</option>
+        <option value="15">Uren, halve uren en kwartieren</option>
+      </select>
+      <p>Hoe laat is het? Kijk naar de wijzers en het dagdeel. Vul de tijd in met de 24-uursklok.</p>
+      <svg viewBox="0 0 200 200" role="img" aria-label="Analoge klok">
+        <circle cx="100" cy="100" r="95" fill="#fff5da" stroke="#19382e" stroke-width="4"/>
+        <g id="numbers" text-anchor="middle" dominant-baseline="central" fill="#19382e" font-size="16"></g>
+        <line id="shortHand" x1="100" y1="100" x2="100" y2="59" stroke="#19382e" stroke-width="8" stroke-linecap="round"/>
+        <line id="longHand" x1="100" y1="100" x2="100" y2="38" stroke="#b53f1e" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="100" cy="100" r="5" fill="#19382e"/>
+      </svg>
+      <p><strong id="dayPeriod"></strong></p>
+    </div>
+    <form id="exercise">
+      <div id="clock-fields" hidden>
+        <label>Uur <input id="hour" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="08"></label>
+        <span aria-hidden="true">:</span>
+        <label>Min. <input id="minute" aria-label="Minuten" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="00"></label>
+      </div>
+      <div id="math-fields" hidden>
+        <p id="math-question"></p>
+        <label>Antwoord <input id="math-answer" inputmode="numeric" maxlength="3"
+          pattern="[0-9]{1,3}" required aria-describedby="math-question" disabled></label>
+      </div>
+      <p><button id="check">Controleer</button><button type="button" id="next"></button></p>
+    </form>
+    <p id="feedback" role="status"></p>
+  </section>
   <div aria-label="Score" role="group">
     <p id="score" role="status"></p>
     <button type="button" id="reset-score">Score op nul zetten</button>
@@ -62,6 +83,13 @@ const byId = (id) => document.getElementById(id);
 const level = byId('level');
 const hour = byId('hour');
 const minute = byId('minute');
+const mathAnswer = byId('math-answer');
+const clockDetails = byId('clock-details');
+const clockFields = byId('clock-fields');
+const mathFields = byId('math-fields');
+const menu = byId('exercise-menu');
+const practice = byId('practice');
+const exerciseTitle = byId('exercise-title');
 const check = byId('check');
 const next = byId('next');
 const feedback = byId('feedback');
@@ -70,7 +98,15 @@ const coinsDisplay = byId('coins');
 const scoreDisplay = byId('score');
 const scoreKey = 'klok-leren-score';
 const score = { good: 0, wrong: 0, coins: 0 };
+const exerciseNames = {
+  clock: 'Klok leren',
+  multiply: 'Vermenigvuldigen',
+  divide: 'Delen',
+};
+let exercise;
 let time = -1;
+let mathProblem = -1;
+let expectedMathAnswer;
 let audioContext;
 let coinAnimation;
 
@@ -193,8 +229,6 @@ function animateCoin() {
 }
 
 function showClock() {
-  cancelCoinAnimation();
-  showWallet();
   const step = Number(level.value);
   const choices = Array.from({ length: 1440 / step }, (_, i) => i * step)
     .filter((choice) => choice !== time);
@@ -206,22 +240,71 @@ function showClock() {
   byId('longHand').setAttribute('transform', 'rotate(' + (time % 60) * 6 + ' 100 100)');
   hour.value = '';
   minute.value = '';
-  check.disabled = false;
-  feedback.textContent = '';
 }
 
-byId('exercise').addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (check.disabled) return;
+function showMathProblem() {
+  // Kies een van de honderd combinaties van twee factoren van 1 tot en met 10.
+  const choice = Math.floor(Math.random() * (mathProblem === -1 ? 100 : 99));
+  mathProblem = choice < mathProblem || mathProblem === -1 ? choice : choice + 1;
+  const first = Math.floor(mathProblem / 10) + 1;
+  const second = mathProblem % 10 + 1;
+  const product = first * second;
+  const multiply = exercise === 'multiply';
+  expectedMathAnswer = multiply ? product : second;
+  byId('math-question').textContent = multiply
+    ? `${first} × ${second} = ?`
+    : `${product} ÷ ${first} = ?`;
+  mathAnswer.value = '';
+}
+
+function showQuestion() {
+  cancelCoinAnimation();
+  showWallet();
+  check.disabled = false;
+  feedback.textContent = '';
+  if (exercise === 'clock') showClock();
+  else showMathProblem();
+}
+
+function openExercise(kind) {
+  exercise = kind;
+  const isClock = kind === 'clock';
+  clockDetails.hidden = clockFields.hidden = !isClock;
+  mathFields.hidden = isClock;
+  hour.disabled = minute.disabled = !isClock;
+  mathAnswer.disabled = isClock;
+  exerciseTitle.textContent = exerciseNames[kind];
+  next.textContent = isClock ? 'Volgende klok' : 'Volgende som';
+  menu.hidden = true;
+  practice.hidden = false;
+  showQuestion();
+  exerciseTitle.focus();
+}
+
+function readClockAnswer() {
   const h = Number(hour.value);
   const m = Number(minute.value);
   if (h > 23 || m > 59) {
     feedback.textContent = 'Vul een uur van 0 tot 23 en minuten van 0 tot 59 in.';
-    return;
+    return undefined;
   }
+  return h * 60 + m;
+}
 
-  const answer = h * 60 + m;
-  const correct = answer === time;
+function incorrectFeedback(answer) {
+  if (exercise !== 'clock') return 'Probeer het nog eens.';
+  if (answer % 720 === time % 720) {
+    return 'De wijzers kloppen! Kijk ook naar het dagdeel onder de klok.';
+  }
+  return 'Probeer nog eens. De korte wijzer wijst het uur aan, de lange wijzer de minuten.';
+}
+
+byId('exercise').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!exercise || check.disabled) return;
+  const answer = exercise === 'clock' ? readClockAnswer() : Number(mathAnswer.value);
+  if (answer === undefined) return;
+  const correct = answer === (exercise === 'clock' ? time : expectedMathAnswer);
   if (correct) animateCoin();
   playAnswerSound(correct);
   score[correct ? 'good' : 'wrong']++;
@@ -232,18 +315,28 @@ byId('exercise').addEventListener('submit', (event) => {
     feedback.textContent = 'Goed gedaan!';
     check.disabled = true;
     next.focus({ preventScroll: true });
-  } else if (answer % 720 === time % 720) {
-    feedback.textContent = 'De wijzers kloppen! Kijk ook naar het dagdeel onder de klok.';
   } else {
-    feedback.textContent = 'Probeer nog eens. De korte wijzer wijst het uur aan, de lange wijzer de minuten.';
+    feedback.textContent = incorrectFeedback(answer);
   }
 });
 
 next.addEventListener('click', () => {
-  showClock();
-  hour.focus();
+  showQuestion();
+  (exercise === 'clock' ? hour : mathAnswer).focus();
 });
-level.addEventListener('change', showClock);
-showClock();
+level.addEventListener('change', showQuestion);
+
+for (const button of menu.querySelectorAll('[data-exercise]')) {
+  button.addEventListener('click', () => openExercise(button.dataset.exercise));
+}
+
+byId('back').addEventListener('click', () => {
+  cancelCoinAnimation();
+  showWallet();
+  exercise = undefined;
+  practice.hidden = true;
+  menu.hidden = false;
+  byId('menu-title').focus();
+});
 </script>
 </html>
