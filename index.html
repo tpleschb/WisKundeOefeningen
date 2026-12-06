@@ -41,6 +41,10 @@ button:disabled { opacity: .55; cursor: default; }
     <p><button id="check">Controleer</button><button type="button" id="next">Volgende klok</button></p>
   </form>
   <p id="feedback" role="status"></p>
+  <div aria-label="Score" role="group">
+    <p id="score" role="status"></p>
+    <button type="button" id="reset-score">Score op nul zetten</button>
+  </div>
 </main>
 <script>
 const byId = (id) => document.getElementById(id);
@@ -50,7 +54,40 @@ const minute = byId('minute');
 const check = byId('check');
 const next = byId('next');
 const feedback = byId('feedback');
+const scoreDisplay = byId('score');
+const scoreKey = 'klok-leren-score';
+const score = { good: 0, wrong: 0 };
 let time = -1;
+
+try {
+  const savedScore = JSON.parse(localStorage.getItem(scoreKey));
+  for (const result of Object.keys(score)) {
+    const count = savedScore?.[result];
+    if (Number.isSafeInteger(count) && count >= 0) score[result] = count;
+  }
+} catch {
+  // Oefenen blijft mogelijk als de browser de opgeslagen score niet kan lezen.
+}
+
+function showScore() {
+  scoreDisplay.textContent = `Goed: ${score.good} · Fout: ${score.wrong}`;
+}
+
+function saveScore() {
+  showScore();
+  try {
+    localStorage.setItem(scoreKey, JSON.stringify(score));
+  } catch {
+    // De score blijft zichtbaar zolang de pagina open is.
+  }
+}
+
+byId('reset-score').addEventListener('click', () => {
+  score.good = 0;
+  score.wrong = 0;
+  saveScore();
+});
+showScore();
 
 for (let number = 1; number <= 12; number++) {
   const angle = number * Math.PI / 6;
@@ -79,15 +116,24 @@ function showClock() {
 
 byId('exercise').addEventListener('submit', (event) => {
   event.preventDefault();
+  if (check.disabled) return;
   const h = Number(hour.value);
   const m = Number(minute.value);
   if (h > 23 || m > 59) {
     feedback.textContent = 'Vul een uur van 0 tot 23 en minuten van 0 tot 59 in.';
-   } else if (h * 60 + m === time) {
+    return;
+  }
+
+  const answer = h * 60 + m;
+  const correct = answer === time;
+  score[correct ? 'good' : 'wrong']++;
+  saveScore();
+
+  if (correct) {
     feedback.textContent = 'Goed gedaan!';
     check.disabled = true;
     next.focus();
-  } else if ((h * 60 + m) % 720 === time % 720) {
+  } else if (answer % 720 === time % 720) {
     feedback.textContent = 'De wijzers kloppen! Kijk ook naar het dagdeel onder de klok.';
   } else {
     feedback.textContent = 'Probeer nog eens. De korte wijzer wijst het uur aan, de lange wijzer de minuten.';
