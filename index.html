@@ -25,7 +25,7 @@ button:disabled { opacity: .55; cursor: default; }
     <option value="30">Hele en halve uren</option>
     <option value="15">Uren, halve uren en kwartieren</option>
   </select>
-  <p>Hoe laat is het? Kijk naar de wijzers en vul de digitale tijd in.</p>
+<p>Hoe laat is het? Kijk naar de wijzers en het dagdeel. Vul de tijd in met de 24-uursklok.</p>
   <svg viewBox="0 0 200 200" role="img" aria-label="Analoge klok">
     <circle cx="100" cy="100" r="95" fill="#fff5da" stroke="#19382e" stroke-width="4"/>
     <g id="numbers" text-anchor="middle" dominant-baseline="central" fill="#19382e" font-size="16"></g>
@@ -33,6 +33,7 @@ button:disabled { opacity: .55; cursor: default; }
     <line id="longHand" x1="100" y1="100" x2="100" y2="38" stroke="#b53f1e" stroke-width="5" stroke-linecap="round"/>
     <circle cx="100" cy="100" r="5" fill="#19382e"/>
   </svg>
+ <p><strong id="dayPeriod"></strong></p>
   <form id="exercise">
     <label>Uur <input id="hour" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="08"></label>
     <span aria-hidden="true">:</span>
@@ -62,9 +63,12 @@ for (let number = 1; number <= 12; number++) {
 
 function showClock() {
   const step = Number(level.value);
-  const choices = Array.from({ length: 720 / step }, (_, i) => i * step)
+  const choices = Array.from({ length: 1440 / step }, (_, i) => i * step)
     .filter((choice) => choice !== time);
   time = choices[Math.floor(Math.random() * choices.length)];
+  byId('dayPeriod').textContent = time < 720
+  ? 'Voor 12 uur ’s middags'
+  : 'Vanaf 12 uur ’s middags';
   byId('shortHand').setAttribute('transform', 'rotate(' + time / 2 + ' 100 100)');
   byId('longHand').setAttribute('transform', 'rotate(' + (time % 60) * 6 + ' 100 100)');
   hour.value = '';
@@ -79,10 +83,12 @@ byId('exercise').addEventListener('submit', (event) => {
   const m = Number(minute.value);
   if (h > 23 || m > 59) {
     feedback.textContent = 'Vul een uur van 0 tot 23 en minuten van 0 tot 59 in.';
-  } else if ((h % 12) * 60 + m === time) {
+   } else if (h * 60 + m === time) {
     feedback.textContent = 'Goed gedaan!';
     check.disabled = true;
     next.focus();
+  } else if ((h * 60 + m) % 720 === time % 720) {
+    feedback.textContent = 'De wijzers kloppen! Kijk ook naar het dagdeel onder de klok.';
   } else {
     feedback.textContent = 'Probeer nog eens. De korte wijzer wijst het uur aan, de lange wijzer de minuten.';
   }
