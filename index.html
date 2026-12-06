@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klok leren</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 1rem; background: #e9f4ef; color: #19382e; font: 1.1rem system-ui, sans-serif; }
+main { max-width: 32rem; margin: auto; padding: 1.5rem; border-radius: 1.5rem; background: white; text-align: center; }
+h1 { margin: 0 0 .6rem; }
+svg { display: block; width: min(100%, 17rem); margin: 1rem auto; }
+input, button, select { font: inherit; padding: .55rem; border-radius: .6rem; }
+input, select { border: 1px solid #637974; }
+select { max-width: 100%; }
+input { width: 4.5rem; text-align: center; }
+button { margin: .3rem; background: #155c49; color: white; border: 0; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+#feedback { min-height: 3em; margin-bottom: 0; }
+</style>
+<main>
+  <h1>Klok leren</h1>
+  <label for="level">Oefenen met</label>
+  <select id="level">
+    <option value="60">Hele uren</option>
+    <option value="30">Hele en halve uren</option>
+    <option value="15">Uren, halve uren en kwartieren</option>
+  </select>
+  <p>Hoe laat is het? Kijk naar de wijzers en vul de digitale tijd in.</p>
+  <svg viewBox="0 0 200 200" role="img" aria-label="Analoge klok">
+    <circle cx="100" cy="100" r="95" fill="#fff5da" stroke="#19382e" stroke-width="4"/>
+    <g id="numbers" text-anchor="middle" dominant-baseline="central" fill="#19382e" font-size="16"></g>
+    <line id="shortHand" x1="100" y1="100" x2="100" y2="59" stroke="#19382e" stroke-width="8" stroke-linecap="round"/>
+    <line id="longHand" x1="100" y1="100" x2="100" y2="38" stroke="#b53f1e" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="100" cy="100" r="5" fill="#19382e"/>
+  </svg>
+  <form id="exercise">
+    <label>Uur <input id="hour" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="08"></label>
+    <span aria-hidden="true">:</span>
+    <label>Min. <input id="minute" aria-label="Minuten" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="00"></label>
+    <p><button id="check">Controleer</button><button type="button" id="next">Volgende klok</button></p>
+  </form>
+  <p id="feedback" role="status"></p>
+</main>
+<script>
+const byId = (id) => document.getElementById(id);
+const level = byId('level');
+const hour = byId('hour');
+const minute = byId('minute');
+const check = byId('check');
+const next = byId('next');
+const feedback = byId('feedback');
+let time = -1;
+
+for (let number = 1; number <= 12; number++) {
+  const angle = number * Math.PI / 6;
+  const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  label.setAttribute('x', 100 + 78 * Math.sin(angle));
+  label.setAttribute('y', 100 - 78 * Math.cos(angle));
+  label.textContent = number;
+  byId('numbers').append(label);
+}
+
+function showClock() {
+  const step = Number(level.value);
+  const choices = Array.from({ length: 720 / step }, (_, i) => i * step)
+    .filter((choice) => choice !== time);
+  time = choices[Math.floor(Math.random() * choices.length)];
+  byId('shortHand').setAttribute('transform', 'rotate(' + time / 2 + ' 100 100)');
+  byId('longHand').setAttribute('transform', 'rotate(' + (time % 60) * 6 + ' 100 100)');
+  hour.value = '';
+  minute.value = '';
+  check.disabled = false;
+  feedback.textContent = '';
+}
+
+byId('exercise').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const h = Number(hour.value);
+  const m = Number(minute.value);
+  if (h > 23 || m > 59) {
+    feedback.textContent = 'Vul een uur van 0 tot 23 en minuten van 0 tot 59 in.';
+  } else if ((h % 12) * 60 + m === time) {
+    feedback.textContent = 'Goed gedaan!';
+    check.disabled = true;
+    next.focus();
+  } else {
+    feedback.textContent = 'Probeer nog eens. De korte wijzer wijst het uur aan, de lange wijzer de minuten.';
+  }
+});
+
+next.addEventListener('click', () => {
+  showClock();
+  hour.focus();
+});
+level.addEventListener('change', showClock);
+showClock();
+</script>
+</html>
