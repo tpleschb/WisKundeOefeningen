@@ -24,6 +24,10 @@ button { margin: .3rem; background: #155c49; color: white; border: 0; cursor: po
 #word-options label { display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid #637974; border-radius: .6rem; cursor: pointer; }
 #word-options input { width: auto; margin: 0; accent-color: #155c49; }
 #math-question { font-size: 2rem; font-weight: bold; }
+#operations-fields { margin: 0; padding: 0; border: 0; }
+#operations-fields label { display: block; margin: .65rem 0; }
+#operations-fields .equation { width: min(100%, 15rem); }
+#operations-fields input { vertical-align: middle; }
 button:disabled { opacity: .55; cursor: default; }
 #feedback { min-height: 3em; margin-bottom: 0; }
 #clock-help { padding: .8rem 1rem; border-radius: .8rem; background: #e9f4ef; text-align: left; }
@@ -45,6 +49,7 @@ button:disabled { opacity: .55; cursor: default; }
     <h2 id="menu-title" tabindex="-1">Kies een oefening</h2>
     <button type="button" data-exercise="clock">Klok leren</button>
     <button type="button" data-exercise="clock-words">Klok in woorden</button>
+    <button type="button" data-exercise="operations">Bewerkingen</button>
     <button type="button" data-exercise="multiply">Vermenigvuldigen</button>
     <button type="button" data-exercise="divide">Delen</button>
   </section>
@@ -70,6 +75,17 @@ button:disabled { opacity: .55; cursor: default; }
       </svg>
       <p><strong id="dayPeriod"></strong></p>
     </div>
+    <div id="operations-settings" hidden>
+      <label for="operations-mode">Oefenen met</label>
+      <select id="operations-mode">
+        <option value="mixed">Optellen en aftrekken</option>
+        <option value="add">Optellen met brug</option>
+        <option value="subtract">Aftrekken met brug</option>
+        <option value="inverse">Omgekeerde bewerking</option>
+        <option value="story">Vraagstukken</option>
+        <option value="swap">Wisseleigenschap</option>
+      </select>
+    </div>
     <form id="exercise">
       <div id="clock-fields" hidden>
         <label>Uur <input id="hour" inputmode="numeric" maxlength="2" required pattern="[0-9]{1,2}" placeholder="08"></label>
@@ -85,6 +101,22 @@ button:disabled { opacity: .55; cursor: default; }
         <label>Antwoord <input id="math-answer" inputmode="numeric" maxlength="3"
           pattern="[0-9]{1,3}" required aria-describedby="math-question" disabled></label>
       </div>
+      <fieldset id="operations-fields" aria-describedby="operations-question" hidden disabled>
+        <p id="operations-question"></p>
+        <label id="operation-row">Bewerking
+          <input class="equation" id="operation" maxlength="24" placeholder="315 − 60 = 255">
+        </label>
+        <label id="operations-answer-row"><span id="operations-answer-label"></span>
+          <input id="operations-answer" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" required>
+          <span id="operations-unit"></span>
+        </label>
+        <label id="inverse-row">Controle met de omgekeerde bewerking
+          <input class="equation" id="inverse" maxlength="24" placeholder="255 + 60 = 315">
+        </label>
+        <label id="swap-row">Wissel de getallen en schrijf de hele som
+          <input class="equation" id="swap" maxlength="24" placeholder="21 + 36 = 57">
+        </label>
+      </fieldset>
       <p><button id="check">Controleer</button><button type="button" id="next"></button></p>
     </form>
     <p id="feedback" role="status"></p>
@@ -111,6 +143,12 @@ const mathAnswer = byId('math-answer');
 const clockDetails = byId('clock-details');
 const clockFields = byId('clock-fields');
 const mathFields = byId('math-fields');
+const operationsFields = byId('operations-fields');
+const operationsMode = byId('operations-mode');
+const operationsAnswer = byId('operations-answer');
+const operationInput = byId('operation');
+const inverseInput = byId('inverse');
+const swapInput = byId('swap');
 const wordFields = byId('word-fields');
 const wordOptions = byId('word-options');
 const menu = byId('exercise-menu');
@@ -128,6 +166,7 @@ const score = { good: 0, wrong: 0, coins: 0 };
 const exerciseNames = {
   clock: 'Klok leren',
   'clock-words': 'Klok in woorden',
+  operations: 'Bewerkingen',
   multiply: 'Vermenigvuldigen',
   divide: 'Delen',
 };
@@ -135,6 +174,8 @@ let exercise;
 let time = -1;
 let mathProblem = -1;
 let expectedMathAnswer;
+let operationsProblem;
+let operationsHint;
 let audioContext;
 let coinAnimation;
 
@@ -323,6 +364,101 @@ function showMathProblem() {
   mathAnswer.value = '';
 }
 
+function randomInteger(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function makeOperationsProblem(mode) {
+  if (mode === 'swap') {
+    const first = randomInteger(12, 72);
+    const available = Array.from({ length: 90 - first }, (_, index) => index + 10)
+      .filter((number) => number !== first);
+    const second = available[randomInteger(0, available.length - 1)];
+    return { first, second, sign: '+', answer: first + second };
+  }
+
+  const add = mode === 'add' || (mode !== 'subtract' && Math.random() < 0.5);
+  const tens = randomInteger(2, 9);
+  const hundreds = randomInteger(1, add ? 8 : 9);
+  const ones = randomInteger(0, 9);
+  const firstTens = add ? randomInteger(11 - tens, 9) : randomInteger(0, tens - 1);
+  const first = hundreds * 100 + firstTens * 10 + ones;
+  const second = tens * 10;
+  return { first, second, sign: add ? '+' : '−', answer: first + (add ? second : -second) };
+}
+
+function showOperationsProblem() {
+  const mode = operationsMode.value;
+  const problem = makeOperationsProblem(mode);
+  const { first, second, sign } = problem;
+  const story = mode === 'story';
+  const swap = mode === 'swap';
+  const inverse = story || mode === 'inverse';
+  operationsProblem = problem;
+  operationsHint = '';
+
+  let question = `${first} ${sign} ${second} = ?`;
+  if (story) {
+    question = sign === '+'
+      ? `In de schoolbib staan ${first} boeken. Er komen ${second} boeken bij. Hoeveel boeken staan er nu?`
+      : `In de schoolbib staan ${first} boeken. De kinderen lenen ${second} boeken uit. Hoeveel boeken blijven er over?`;
+  }
+  byId('operations-question').textContent = question;
+  byId('operations-answer-label').textContent = story ? (sign === '+' ? 'Er staan nu' : 'Er blijven nog') : 'Antwoord';
+  byId('operations-unit').textContent = story ? (sign === '+' ? 'boeken in de schoolbib.' : 'boeken over.') : '';
+
+  byId('operation-row').hidden = operationInput.disabled = !story;
+  byId('inverse-row').hidden = inverseInput.disabled = !inverse;
+  byId('swap-row').hidden = swapInput.disabled = !swap;
+  operationInput.required = story;
+  inverseInput.required = inverse;
+  swapInput.required = swap;
+  operationsAnswer.disabled = swap;
+  byId('operations-answer-row').hidden = swap;
+
+  for (const input of [operationInput, operationsAnswer, inverseInput, swapInput]) {
+    input.value = '';
+  }
+}
+
+function matchesEquation(value, first, operator, second, answer, allowSwap = false) {
+  const parts = value.trim().match(/^([0-9]{1,3})\s*([+−-])\s*([0-9]{1,3})\s*=\s*([0-9]{1,3})$/);
+  if (!parts) return false;
+  const [, left, sign, right, result] = parts;
+  if (sign.replace('-', '−') !== operator || Number(result) !== answer) return false;
+  return (Number(left) === first && Number(right) === second)
+    || (allowSwap && Number(left) === second && Number(right) === first);
+}
+
+function checkOperationsAnswer() {
+  const { first, second, sign, answer } = operationsProblem;
+  if (!swapInput.disabled) {
+    operationsHint = 'Zet het tweede getal vooraan. De uitkomst blijft hetzelfde.';
+    return matchesEquation(swapInput.value, second, '+', first, answer);
+  }
+  if (!operationInput.disabled && !matchesEquation(operationInput.value, first, sign, second, answer, sign === '+')) {
+    operationsHint = 'Schrijf de hele bewerking met een plusteken of minteken en een gelijkteken.';
+    return false;
+  }
+  if (Number(operationsAnswer.value) !== answer) {
+    const tens = Math.floor(first / 10) % 10;
+    const add = sign === '+';
+    const toBridge = (add ? 10 - tens : tens) * 10;
+    operationsHint = toBridge
+      ? `Splits ${second} in ${toBridge} en ${second - toBridge}. ${add ? 'Tel eerst' : 'Trek eerst'} ${toBridge} ${add ? 'erbij' : 'af'}.`
+      : 'Kijk naar de tientallen. Bij het aftrekken ga je naar het vorige honderdtal.';
+    return false;
+  }
+  if (inverseInput.disabled) return true;
+  operationsHint = sign === '+'
+    ? 'Begin met de uitkomst en trek er een van de twee getallen af.'
+    : 'Tel de uitkomst en het getal dat je hebt afgetrokken bij elkaar op.';
+  return sign === '+'
+    ? matchesEquation(inverseInput.value, answer, '−', second, first)
+      || matchesEquation(inverseInput.value, answer, '−', first, second)
+    : matchesEquation(inverseInput.value, answer, '+', second, first, true);
+}
+
 function showQuestion() {
   cancelCoinAnimation();
   showWallet();
@@ -331,6 +467,7 @@ function showQuestion() {
   clockHelp.hidden = true;
   wordFields.disabled = exercise !== 'clock-words';
   if (exercise === 'clock' || exercise === 'clock-words') showClock();
+  else if (exercise === 'operations') showOperationsProblem();
   else showMathProblem();
 }
 
@@ -342,9 +479,11 @@ function openExercise(kind) {
   clockDetails.hidden = !hasClock;
   clockFields.hidden = byId('clock-settings').hidden = byId('dayPeriod').hidden = !isClock;
   wordFields.hidden = !inWords;
-  mathFields.hidden = hasClock;
+  const isOperations = kind === 'operations';
+  byId('operations-settings').hidden = !isOperations;
+  operationsFields.hidden = operationsFields.disabled = !isOperations;
+  mathFields.hidden = mathAnswer.disabled = hasClock || isOperations;
   hour.disabled = minute.disabled = !isClock;
-  mathAnswer.disabled = hasClock;
   exerciseTitle.textContent = exerciseNames[kind];
   next.textContent = hasClock ? 'Volgende klok' : 'Volgende som';
   menu.hidden = true;
@@ -415,6 +554,8 @@ byId('exercise').addEventListener('submit', (event) => {
     const quarter = time % 60 / 15 - 1;
     const spokenHour = Math.floor(time / 60) + Number(quarter > 0);
     correct = selected.value === clockInWords(quarter, spokenHour);
+  } else if (exercise === 'operations') {
+    correct = checkOperationsAnswer();
   } else {
     correct = Number(mathAnswer.value) === expectedMathAnswer;
   }
@@ -431,7 +572,7 @@ byId('exercise').addEventListener('submit', (event) => {
     wordFields.disabled = true;
     next.focus({ preventScroll: true });
   } else {
-    feedback.textContent = 'Probeer het nog eens.';
+    feedback.textContent = exercise === 'operations' ? operationsHint : 'Probeer het nog eens.';
     if (exercise === 'clock' || exercise === 'clock-words') showClockHelp();
   }
 });
@@ -439,9 +580,11 @@ byId('exercise').addEventListener('submit', (event) => {
 next.addEventListener('click', () => {
   showQuestion();
   if (exercise === 'clock-words') wordOptions.querySelector('input').focus();
+  else if (exercise === 'operations') operationsFields.querySelector('input:not(:disabled)').focus();
   else (exercise === 'clock' ? hour : mathAnswer).focus();
 });
 level.addEventListener('change', showQuestion);
+operationsMode.addEventListener('change', showQuestion);
 
 for (const button of menu.querySelectorAll('[data-exercise]')) {
   button.addEventListener('click', () => openExercise(button.dataset.exercise));
